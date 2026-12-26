@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#070a18">
+<title>Egy pillanat…</title>
+<style>
+html,body{height:100%;margin:0}
+body{background:#070a18;color:#dfe7f7;font:300 16px/1.5 system-ui,-apple-system,sans-serif;display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box}
+#sav{width:min(220px,60vw);height:2px;margin:18px auto 0;background:rgba(190,210,250,.16);border-radius:2px;overflow:hidden}
+#sav i{display:block;height:100%;width:100%;transform:scaleX(0);transform-origin:left;background:#dfe7f7;transition:transform .2s linear}
+</style>
+</head>
+<body>
+<main><p id="szoveg" role="status">Egy pillanat…</p><div id="sav"><i></i></div></main>
+<script>
+(async function(){
+  var szoveg = document.getElementById('szoveg'), sav = document.getElementById('sav');
+  function hiba(t){ szoveg.textContent = t; sav.style.display = 'none'; document.title = 'Zárt oldal'; }
+  addEventListener('hashchange', function(){ location.reload(); }, { once: true });
+  var k;
+  try {
+    k = Uint8Array.from(atob(location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/')), function(c){ return c.charCodeAt(0); });
+  } catch (e) { k = new Uint8Array(0); }
+  if (k.length !== 32) return hiba('Ez az oldal csak a teljes linkkel nyitható meg.');
+  if (!window.DecompressionStream || !(window.crypto && crypto.subtle)) return hiba('Ehhez újabb böngésző kell. Frissítsd a telefont vagy a böngészőt, és próbáld újra.');
+  var adat;
+  try {
+    var r = await fetch('adat.bin?v=bc63aff67dc4');
+    if (!r.ok) throw new Error(r.status);
+    var ossz = 10656793, kesz = 0, reszek = [], olv = r.body.getReader();
+    for (;;) {
+      var d = await olv.read();
+      if (d.done) break;
+      reszek.push(d.value); kesz += d.value.length;
+      sav.firstChild.style.transform = 'scaleX(' + Math.min(1, kesz / ossz) + ')';
+    }
+    adat = new Uint8Array(await new Blob(reszek).arrayBuffer());
+  } catch (e) { return hiba('Nem sikerült betölteni. Ellenőrizd a netet, és frissítsd az oldalt.'); }
+  var html;
+  try {
+    var kulcs = await crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['decrypt']);
+    var gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: adat.subarray(0, 12) }, kulcs, adat.subarray(12));
+    html = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  } catch (e) { return hiba('Ez a link nem érvényes.'); }
+  document.open(); document.write(html); document.close();
+})();
+</script>
+</body>
+</html>
